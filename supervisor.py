@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+# 总管：launchd 只注册这一个服务（com.freeagg.supervisor，登录项只显示一个 python3）。
+# 它拉起网关 proxy.py + workbuddy2api，子进程崩了自动重启（退避）；
+# 启动时先跑一次 update.py（领魔粒+更新渠道），每天 07:00 再跑一次并重启网关子进程。
+# .env 开关：WORKBUDDY2API_AUTOSTART=0 不拉 workbuddy2api；
+# WORKBUDDY_AUTO_SIGNIN=1 且 checkin/signin.py 存在时，每天 00:05 + 每 4 小时跑签到
+# （默认关——签到由 workbuddy2api 全局自动签到负责，两边都开会重复签）。
+import os, shutil, signal, socket, subprocess, sys, time
+from datetime import datetime
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PY = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
+
+def load_env():
+    env = {}
+    p = os.path.join(HERE, ".env")
+    if os.path.exists(p):
+        for line in open(p):
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1); env[k.strip()] = v.strip().strip('"')
+    return env
+
+ENV = load_env()
+children = {}   # name -> {"proc": Popen|None, "cmd": [...], "log": path, "env": dict|None,
+                #          "next_start": ts, "backoff": sec, "port": int|None}
+stopping = False
+
+def log(*a):
+    print(datetime.now().strftime("%m-%d %H:%M:%S"), *a, flush=True)
+
+def port_open(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+def find_uv():
+    uv = shutil.which("uv")
+    if uv: return uv
+    for p in (os.path.expanduser("~/.local/bin/uv"), "/opt/homebrew/bin/uv", "/usr/local/bin/uv"):
+        if os.access(p, os.X_OK): return p
+    return None
+
+def define_children():
+    children["gateway"] = {
+        "proc": None, "cmd": [PY, os.path.join(HERE, "proxy.py")],
+        "log": os.path.join(HERE, "gateway.log"), "env": None,
+        "next_start": 0, "backoff": 2, "port": 4000}
+    if ENV.get("WORKBUDDY2API_AUTOSTART", "1") == "0":
+        log("workbuddy2api 自启已关闭（WORKBUDDY2API_AUTOSTART=0）")
+        return
+    uv = find_uv()
+    if not uv:
+        log("workbuddy2api 未拉起：没找到 uv，装好 uv 后重跑 ./install.sh")
+        return
+    env = dict(os.environ)
+    env["HTTPS_PROXY"] = env["HTTP_PROXY"] = "http://127.0.0.1:1082"
+    env["PATH"] = os.path.expanduser("~/.local/bin") + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    # Intel Mac 必须钉 cryptography==44.0.3（51 无 Intel 预编译包，会现编译 Rust 失败）
+    children["workbuddy2api"] = {
+        "proc": None,
+        "cmd": [uv, "run", "--python", "3.12", "--with", "workbuddy2api",
+                "--with", "cryptography==44.0.3", "python", "-m", "codebuddy_proxy"],
+        "log": os.path.join(HERE, "workbuddy2api.log"), "env": env,
+        "next_start": 0, "backoff": 2, "port": 8787}
+
+def start_child(name):
+    c = children[name]
+    if c["proc"] is not None and c["proc"].poll() is None:
+        return
+    if c["port"] and port_open(c["port"]):
+        # 端口已有别的进程在服务（手动起的实例），不重复拉，避免抢端口崩溃循环；
+        # 它消失后监控循环会发现端口空了再拉起自己的。
+        log(name, "端口", c["port"], "已有进程在服务，不重复拉起")
+        c["next_start"] = time.time() + 30
+        return
+    try:
+        f = open(c["log"], "a")
+        c["proc"] = subprocess.Popen(c["cmd"], cwd=HERE, stdout=f, stderr=f, env=c["env"])
+        log(name, "已拉起 pid", c["proc"].pid)
+    except Exception as e:
+        log(name, "拉起失败", type(e).__name__, e)
+        c["proc"] = None
+        c["next_start"] = time.time() + c["backoff"]
+        c["backoff"] = min(c["backoff"] * 2, 60)
+
+def stop_child(name):
+    c = children[name]
+    p = c["proc"]
+    if p is not None and p.poll() is None:
+        p.terminate()
+        try: p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            try: p.wait(timeout=5)
+            except Exception: pass
+    c["proc"] = None
+    c["backoff"] = 2
+    c["next_start"] = 0
+
+def run_update():
+    log("跑 update.py（领魔粒+更新渠道）")
+    try:
+        subprocess.run([PY, os.path.join(HERE, "update.py")], cwd=HERE, timeout=900)
+    except Exception as e:
+        log("update.py 失败（不影响现有渠道）", type(e).__name__, e)
+
+def run_checkin():
+    script = os.path.join(HERE, "checkin", "signin.py")
+    if ENV.get("WORKBUDDY_AUTO_SIGNIN", "0") != "1" or not os.path.exists(script):
+        return
+    log("跑 WorkBuddy 签到 signin.py")
+    try:
+        with open(os.path.join(HERE, "checkin", "signin.out.log"), "a") as f:
+            subprocess.run([PY, script, "auto"], cwd=os.path.join(HERE, "checkin"),
+                           stdout=f, stderr=f, timeout=600,
+                           env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+    except Exception as e:
+        log("签到失败", type(e).__name__, e)
+
+def shutdown(*_):
+    global stopping
+    stopping = True
+
+def main():
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
+    define_children()
+    # 先拉 workbuddy2api 并等它响应，update.py 探测 8787 才能把渠道进链
+    if "workbuddy2api" in children:
+        start_child("workbuddy2api")
+        for _ in range(30):
+            if port_open(8787) or stopping: break
+            time.sleep(2)
+        log("workbuddy2api", "已在 127.0.0.1:8787 响应" if port_open(8787)
+            else "还没起来，渠道更新先跳过它，起来后明天 07:00 或重跑 install 进链")
+    run_update()
+    start_child("gateway")
+    last_update_day = datetime.now().date()
+    last_checkin = 0
+    while not stopping:
+        now = datetime.now()
+        # 每天 07:00 更新（睡眠错过则醒来补跑）：更新后重启网关子进程加载新渠道
+        if now.hour >= 7 and last_update_day < now.date():
+            last_update_day = now.date()
+            run_update()
+            stop_child("gateway"); start_child("gateway")
+        # 签到（开关开时）：00:05 后首跑，其后每 4 小时补签
+        if (now.hour, now.minute) >= (0, 5) and time.time() - last_checkin >= 4 * 3600:
+            last_checkin = time.time()
+            run_checkin()
+        for name, c in children.items():
+            p = c["proc"]
+            if p is not None and p.poll() is not None:
+                log(name, "退出码", p.returncode, "，", c["backoff"], "秒后重启")
+                c["proc"] = None
+                c["next_start"] = time.time() + c["backoff"]
+                c["backoff"] = min(c["backoff"] * 2, 60)
+            if c["proc"] is None and time.time() >= c["next_start"]:
+                start_child(name)
+                if c["proc"] is not None and c["proc"].poll() is None:
+                    c["backoff"] = 2
+        time.sleep(2)
+    log("总管退出，停子进程")
+    for name in list(children):
+        stop_child(name)
+
+if __name__ == "__main__":
+    main()
