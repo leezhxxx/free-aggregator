@@ -1,14 +1,23 @@
-# 免费额度聚合网关 v4（清单自动更新版）
+# 免费额度聚合网关 v5（签到 + 客户端额度整合版）
 
-零依赖：只用 macOS 自带 Python，不装 LiteLLM、不装 uv、不装 Docker。
-两个小脚本：proxy.py 转发+故障转移，update.py 每天 07:00 抓清单。
-
+零依赖主体：proxy.py 转发+故障转移，update.py 每天 07:00 抓清单。
 WorkBuddy 只填一条：接口 http://127.0.0.1:4000/v1，模型 auto（看图 vision），Key 任意填。
-后台顺序：魔搭Pro→魔搭Flash→百炼→TokenHub→SCNet→智谱→OpenRouter→NIM→Groq→AMD→硅基流动。
+后台顺序：魔搭Pro→魔搭Flash→百炼→TokenHub→SCNet→智谱→OpenRouter→NIM→Groq→AMD→硅基流动→workbuddy2api（本机代理，通了才进链）。
 没填 Key 的渠道自动跳过。开机自启，崩了自动拉起。
+**文件夹必须放主目录**（~/free-aggregator），Downloads/桌面/文稿受 macOS 隐私保护，后台服务读不到。
 
-安装：.env.example 改名 .env 填 Key → 终端运行 ./install.sh → WorkBuddy 测试连接。
+安装：.env.example 改名 .env 填 Key → 终端运行 ./install.sh → WorkBuddy 测试连接。重跑幂等。
 
-v4 新增：渠道表抽成 manifest.json。每天更新时先拉远程清单（.env 里填 MANIFEST_URL），
-再用你填的 Key 查各平台 /models 自动挑最新模型；新平台进清单后，你填上它的 Key 即自动启用，
-没填的写在 missing-keys.txt 里提醒。拉不到远程清单时自动用本地副本，不影响使用。
+## v5 整合
+1. **魔搭自动领魔粒**：每天更新时用 .env 的魔搭 token 以网页登录态触发每日 200+50 魔粒，
+   并查余额确认；失败不阻断。开关 MODELSCOPE_AUTO_CLAIM（默认开，=0 关）。
+2. **WorkBuddy 自动签到**：checkin/signin.py 放入后 install.sh 注册 launchd
+   （每天 00:05 + 每 4 小时补签）。开关 WORKBUDDY_AUTO_SIGNIN（默认开，=0 关）。见 checkin/README.md。
+3. **workbuddy2api 渠道**：把 WorkBuddy/Qoder 等客户端额度转成本地 127.0.0.1:8787 接口，
+   作为最低优先级渠道进聚合链。安装见 docs/workbuddy2api-setup.md。源码不打包进来，自行 uv 安装。
+
+## 风险（整合前已确认认账）
+- 魔搭领取、WorkBuddy 签到、workbuddy2api 都是逆向接口/模拟客户端，**可能违反各家条款，
+  有封号/冻结风险**（魔搭是实名绑阿里云账号）；客户端一更新就可能失效，维护会断裂。
+- Key 与登录态只存本机；审计未发现把凭据发往非官方地址的代码路径（2026-12-22 审计）。
+- 不想冒某一家风险：关对应开关即可，其余渠道不受影响。
