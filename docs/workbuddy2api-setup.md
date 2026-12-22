@@ -30,7 +30,7 @@
 ## 接入 free-aggregator
 - .env 里 WORKBUDDY2API_KEY 任意填（示例已预填）。
 - 每天 07:00 更新时 update.py 自动探测 127.0.0.1:8787，通了才把 workbuddy2api
-  按积分过期日排在每日失效组之后进自动切换链，模型偏好 deepseek-v4.1-flash-1214 →
-  deepseek-v4.1-flash → deepseek-v4.1-flash-sg（精确 id 优先）；没启动自动跳过，走其余渠道。
+  按积分过期日排在每日失效组之后进自动切换链，模型偏好 deepseek-v4.1-flash（1M 上下文）→
+  deepseek-v4.1-flash-1214（116K）→ deepseek-v4.1-flash-sg（精确 id 优先）；没启动自动跳过，走其余渠道。
 - 想立即生效：重跑 ./install.sh（总管重启后先拉 workbuddy2api、等 8787 响应，再跑渠道更新，
   本次就能把渠道进链；首次拉依赖超时的话等它起来再重跑一次）。
