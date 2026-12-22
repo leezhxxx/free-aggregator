@@ -73,7 +73,7 @@ curl http://127.0.0.1:4000/v1/models
 | 3–5 | OpenRouter 免费模型 ×3 | 每天自动挑最新 | 每日重置 | [Keys](https://openrouter.ai/settings/keys) |
 | 6 | Groq | gpt-oss-120b | 每日重置 | [Keys](https://console.groq.com/keys)（大陆可能连不上，连不上自动跳过） |
 | 7 | AMD 中国站 | DeepSeek-V4.1-Flash（看图） | 每日重置 | [开发者计划](https://developer.amd.com.cn/radeon) |
-| 8 | workbuddy2api（可选） | deepseek-v4.1-flash-1214 | 签到积分当月清零 | 见下方进阶节 |
+| 8 | workbuddy2api（可选） | deepseek-v4.1-flash（1M 上下文） | 签到积分当月清零 | 见下方进阶节 |
 | 9 | SCNet 国家超算 | GLM-5.3-Flash | 新客额度到账后 30 天 | [控制台](https://www.scnet.cn/ui/llm/) |
 | 10 | 阿里百炼 | deepseek-v4.1-flash | 新人额度约 90 天 | [百炼控制台](https://bailian.console.aliyun.com)（先开「免费额度用完即停」） |
 | 11 | 腾讯 TokenHub | GLM 系列 | 新人额度约 1 年 | [TokenHub](https://console.cloud.tencent.com/tokenhub) |
@@ -87,7 +87,7 @@ curl http://127.0.0.1:4000/v1/models
 
 WorkBuddy、Trae、Qoder 这类客户端里的积分，本来只能在客户端里花。
 装上 [workbuddy2api](docs/workbuddy2api-setup.md) 后，它会变成链上的一条渠道
-（默认挑 `deepseek-v4.1-flash-1214`），签到也由它全局自动完成。
+（默认挑 `deepseek-v4.1-flash`，1M 上下文；没有时依次退到 -1214、-sg 版），签到也由它全局自动完成。
 不装完全不影响其余 14 条渠道。
 
 ## ⚙️ 配置开关（都在 `.env` 里）
