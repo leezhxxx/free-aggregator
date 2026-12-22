@@ -110,6 +110,14 @@
     "Xing4.0"
    ],
    "priority": 11
+  },
+  {
+   "name": "workbuddy2api",
+   "base": "http://127.0.0.1:8787/v1",
+   "key_env": "WORKBUDDY2API_KEY",
+   "model": "",
+   "dynamic": "local-proxy",
+   "priority": 12
   }
  ],
  "openrouter_free_top": [
