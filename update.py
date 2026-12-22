@@ -63,13 +63,18 @@ def modelscope_claim():
     try:
         info = call("/api/v1/users/login/info")
         ok = bool(info.get("Data") or info.get("data"))
-        bal = None
+        bal, keys = None, []
         try:
             b = call("/openapi/v1/magicubes/balance")
-            bal = (b.get("Data") or b.get("data") or {}).get("balance")
+            d = b.get("Data") or b.get("data") or {}
+            if isinstance(d, dict):
+                keys = list(d.keys())
+                for f in ("available_balance", "total_balance", "balance"):
+                    if d.get(f) is not None: bal = d[f]; break
         except Exception: pass
         print("魔搭魔粒:", "领取请求已发送" if ok else "登录态无效/未发放",
-              ("余额 " + str(bal)) if bal is not None else "余额未查到")
+              ("余额 " + str(bal)) if bal is not None else
+              ("余额未查到（响应字段: " + ",".join(keys) + "）" if keys else "余额未查到"))
     except Exception as e:
         print("魔搭魔粒: 领取失败（不影响渠道更新）", type(e).__name__)
 modelscope_claim()
