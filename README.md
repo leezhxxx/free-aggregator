@@ -2,7 +2,7 @@
 
 零依赖主体：proxy.py 转发+故障转移，update.py 每天 07:00 抓清单。
 WorkBuddy 只填一条：接口 http://127.0.0.1:4000/v1，模型 auto（看图 vision），Key 任意填。
-后台顺序：workbuddy2api（本机代理，通了才进链，默认 deepseek-v4.1-flash-1214）→魔搭Pro→魔搭Flash→百炼→TokenHub→SCNet→智谱→OpenRouter→NIM→Groq→AMD→硅基流动。
+后台按额度保存期排序、短的先用长的后用：workbuddy2api（链首，默认 deepseek-v4.1-flash-1214，内置限免到 2026-12-31）→魔搭Pro→魔搭Flash（魔粒当日失效）→OpenRouter免费三条→Groq→NIM两条→AMD（每日重置）→TokenHub→SCNet→百炼（一次性有期限）→智谱→硅基流动（长期免费）。
 没填 Key 的渠道自动跳过。自启只注册一个总管服务 com.freeagg.free-aggregator（入口文件 free-aggregator，登录项显示 free-aggregator）：拉起网关+workbuddy2api、崩了自动重启、每天 07:00 更新渠道；旧版四个服务重跑 install.sh 自动清理。
 **文件夹必须放主目录**（~/free-aggregator），Downloads/桌面/文稿受 macOS 隐私保护，后台服务读不到。
 
