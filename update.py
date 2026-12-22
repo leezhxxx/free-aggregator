@@ -14,15 +14,33 @@ def env():
                 k, v = line.split("=", 1); e[k.strip()] = v.strip().strip('"')
     return e
 ENV = env()
+def sys_proxy():
+    # .env 里 PROXY 优先；否则读 macOS 系统代理（终端/curl 默认不走系统代理）
+    if ENV.get("PROXY"): return ENV["PROXY"]
+    try:
+        out = subprocess.run(["scutil", "--proxy"], capture_output=True, timeout=5).stdout.decode()
+        d = {}
+        for line in out.splitlines():
+            if ":" in line:
+                k, v = line.split(":", 1); d[k.strip()] = v.strip()
+        if d.get("HTTPSEnable") == "1" and d.get("HTTPSProxy") and d.get("HTTPSPort"):
+            return "http://%s:%s" % (d["HTTPSProxy"], d["HTTPSPort"])
+    except Exception: pass
+    return None
+PROXY = sys_proxy()
 def get(url, key=None):
-    cmd = ["curl", "-sS", "-m", "60"]
-    if key: cmd += ["-H", "Authorization: Bearer " + key]
-    cmd.append(url)
-    for _ in range(3):
-        try:
-            out = subprocess.run(cmd, capture_output=True, timeout=70)
-            return json.loads(out.stdout.decode())
-        except Exception: pass
+    # 先直连（国内平台快），失败再走系统代理（海外清单/OpenRouter/NIM/Groq）
+    for proxy in [None, PROXY]:
+        cmd = ["curl", "-sS", "--http1.1", "-m", "60"]
+        if proxy: cmd += ["-x", proxy]
+        if key: cmd += ["-H", "Authorization: Bearer " + key]
+        cmd.append(url)
+        for _ in range(2):
+            try:
+                out = subprocess.run(cmd, capture_output=True, timeout=70)
+                return json.loads(out.stdout.decode())
+            except Exception: pass
+        if not PROXY: break
     return None
 manifest = None
 if ENV.get("MANIFEST_URL"):
