@@ -2,6 +2,19 @@
  "version": 1,
  "providers": [
   {
+   "name": "workbuddy2api",
+   "base": "http://127.0.0.1:8787/v1",
+   "key_env": "WORKBUDDY2API_KEY",
+   "model": "",
+   "dynamic": "local-proxy",
+   "priority": 0,
+   "prefer": [
+    "deepseek-v4.1-flash-1214",
+    "deepseek-v4.1-flash",
+    "deepseek-v4.1-flash-sg"
+   ]
+  },
+  {
    "name": "modelscope-pro",
    "base": "https://api-inference.modelscope.cn/v1",
    "key_env": "MODELSCOPE_API_KEY",
@@ -23,59 +36,11 @@
    "priority": 2
   },
   {
-   "name": "bailian",
-   "base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-   "key_env": "DASHSCOPE_API_KEY",
-   "model": "deepseek-v4.1-flash-1214",
-   "prefer": [
-    "deepseek-v4.1-flash-"
-   ],
-   "priority": 3
-  },
-  {
-   "name": "tokenhub",
-   "base": "https://tokenhub.tencentmaas.com/v1",
-   "key_env": "TOKENHUB_API_KEY",
-   "model": "glm-5.1",
-   "prefer": [
-    "glm-"
-   ],
-   "priority": 4
-  },
-  {
-   "name": "scnet",
-   "base": "https://api.scnet.cn/api/llm/v1",
-   "key_env": "SCNET_API_KEY",
-   "model": "GLM-5.3-Flash",
-   "prefer": [
-    "GLM-"
-   ],
-   "priority": 5
-  },
-  {
-   "name": "zhipu",
-   "base": "https://open.bigmodel.cn/api/paas/v4",
-   "key_env": "ZHIPU_API_KEY",
-   "model": "glm-4.7-flash",
-   "prefer": [
-    "glm-4.7-flash",
-    "glm-4.5-flash"
-   ],
-   "priority": 6
-  },
-  {
    "name": "openrouter",
    "base": "https://openrouter.ai/api/v1",
    "key_env": "OPENROUTER_API_KEY",
    "dynamic": "openrouter-free",
-   "priority": 7
-  },
-  {
-   "name": "nim",
-   "base": "https://integrate.api.nvidia.com/v1",
-   "key_env": "NVIDIA_API_KEY",
-   "dynamic": "nim-list",
-   "priority": 8
+   "priority": 3
   },
   {
    "name": "groq",
@@ -85,7 +50,14 @@
    "prefer": [
     "gpt-oss-120b"
    ],
-   "priority": 9
+   "priority": 4
+  },
+  {
+   "name": "nim",
+   "base": "https://integrate.api.nvidia.com/v1",
+   "key_env": "NVIDIA_API_KEY",
+   "dynamic": "nim-list",
+   "priority": 5
   },
   {
    "name": "amd",
@@ -99,6 +71,47 @@
    "extra": {
     "reasoning_effort": "high"
    },
+   "priority": 6
+  },
+  {
+   "name": "tokenhub",
+   "base": "https://tokenhub.tencentmaas.com/v1",
+   "key_env": "TOKENHUB_API_KEY",
+   "model": "glm-5.1",
+   "prefer": [
+    "glm-"
+   ],
+   "priority": 7
+  },
+  {
+   "name": "scnet",
+   "base": "https://api.scnet.cn/api/llm/v1",
+   "key_env": "SCNET_API_KEY",
+   "model": "GLM-5.3-Flash",
+   "prefer": [
+    "GLM-"
+   ],
+   "priority": 8
+  },
+  {
+   "name": "bailian",
+   "base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+   "key_env": "DASHSCOPE_API_KEY",
+   "model": "deepseek-v4.1-flash-1214",
+   "prefer": [
+    "deepseek-v4.1-flash-"
+   ],
+   "priority": 9
+  },
+  {
+   "name": "zhipu",
+   "base": "https://open.bigmodel.cn/api/paas/v4",
+   "key_env": "ZHIPU_API_KEY",
+   "model": "glm-4.7-flash",
+   "prefer": [
+    "glm-4.7-flash",
+    "glm-4.5-flash"
+   ],
    "priority": 10
   },
   {
@@ -110,19 +123,6 @@
     "Xing4.0"
    ],
    "priority": 11
-  },
-  {
-   "name": "workbuddy2api",
-   "base": "http://127.0.0.1:8787/v1",
-   "key_env": "WORKBUDDY2API_KEY",
-   "model": "",
-   "dynamic": "local-proxy",
-   "priority": 0,
-   "prefer": [
-    "deepseek-v4.1-flash-1214",
-    "deepseek-v4.1-flash",
-    "deepseek-v4.1-flash-sg"
-   ]
   }
  ],
  "openrouter_free_top": [
