@@ -9,8 +9,53 @@ case "$DIR" in
     exit 1 ;;
 esac
 [ -f "$DIR/.env" ] || { echo "先把 .env.example 改名为 .env 并填 Key"; exit 1; }
-python3 "$DIR/update.py"
 mkdir -p ~/Library/LaunchAgents
+# workbuddy2api 开机自启（.env 开关 WORKBUDDY2API_AUTOSTART 默认开，=0 关闭）
+# Intel Mac 必须钉 cryptography==44.0.3（51 无 Intel 预编译包，会现编译 Rust 失败）
+if grep -q '^WORKBUDDY2API_AUTOSTART=0' "$DIR/.env"; then
+  launchctl bootout gui/$(id -u)/com.freeagg.workbuddy2api 2>/dev/null || true
+  echo "workbuddy2api 自启已关闭（WORKBUDDY2API_AUTOSTART=0）"
+else
+  UV_BIN="$(command -v uv 2>/dev/null || true)"
+  [ -n "$UV_BIN" ] || { [ -x "$HOME/.local/bin/uv" ] && UV_BIN="$HOME/.local/bin/uv"; }
+  [ -n "$UV_BIN" ] || { [ -x /opt/homebrew/bin/uv ] && UV_BIN=/opt/homebrew/bin/uv; }
+  [ -n "$UV_BIN" ] || { [ -x /usr/local/bin/uv ] && UV_BIN=/usr/local/bin/uv; }
+  if [ -z "$UV_BIN" ]; then
+    echo "workbuddy2api 自启未注册：没找到 uv，先装 uv（curl -LsSf https://astral.sh/uv/install.sh | sh）再重跑 ./install.sh"
+  else
+    cat > ~/Library/LaunchAgents/com.freeagg.workbuddy2api.plist <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.freeagg.workbuddy2api</string>
+<key>ProgramArguments</key><array><string>$UV_BIN</string><string>run</string><string>--python</string><string>3.12</string><string>--with</string><string>workbuddy2api</string><string>--with</string><string>cryptography==44.0.3</string><string>python</string><string>-m</string><string>codebuddy_proxy</string></array>
+<key>WorkingDirectory</key><string>$DIR</string>
+<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+<key>EnvironmentVariables</key><dict>
+<key>HTTPS_PROXY</key><string>http://127.0.0.1:1082</string>
+<key>HTTP_PROXY</key><string>http://127.0.0.1:1082</string>
+<key>PATH</key><string>$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+</dict>
+<key>StandardOutPath</key><string>$DIR/workbuddy2api.log</string>
+<key>StandardErrorPath</key><string>$DIR/workbuddy2api.log</string>
+</dict></plist>
+PLIST
+    launchctl bootout gui/$(id -u)/com.freeagg.workbuddy2api 2>/dev/null || true
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.freeagg.workbuddy2api.plist
+    echo "workbuddy2api 自启已注册（开机自启 + 崩溃重启，日志 workbuddy2api.log）"
+    # 等它起来再跑渠道更新，这样本次 install 就能把渠道进链（首次 uv 拉依赖可能超过等待，超时不阻断）
+    for i in $(seq 1 30); do
+      curl -s -m 2 http://127.0.0.1:8787/v1/models >/dev/null 2>&1 && break
+      sleep 2
+    done
+    if curl -s -m 2 http://127.0.0.1:8787/v1/models >/dev/null 2>&1; then
+      echo "workbuddy2api 已在 127.0.0.1:8787 响应"
+    else
+      echo "workbuddy2api 还没起来（首次拉依赖较慢或看 workbuddy2api.log），起来后重跑 ./install.sh 渠道即进链"
+    fi
+  fi
+fi
+python3 "$DIR/update.py"
 cat > ~/Library/LaunchAgents/com.freeagg.gateway.plist <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
