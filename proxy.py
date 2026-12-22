@@ -16,7 +16,7 @@ ENV = load_env()
 def sys_proxy():
     if ENV.get("PROXY"): return ENV["PROXY"]
     try:
-        out = subprocess.run(["scutil", "--proxy"], capture_output=True, timeout=5).stdout.decode()
+        out = subprocess.run(["/usr/sbin/scutil", "--proxy"], capture_output=True, timeout=5).stdout.decode()
         d = {}
         for line in out.splitlines():
             if ":" in line:
