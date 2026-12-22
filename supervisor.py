@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# 总管：launchd 只注册这一个服务（com.freeagg.supervisor，登录项只显示一个 python3）。
+# 总管：launchd 只注册这一个服务（com.freeagg.free-aggregator，入口可执行文件
+# 名为 free-aggregator，登录项就显示这个名字，不再是 python3）。
 # 它拉起网关 proxy.py + workbuddy2api，子进程崩了自动重启（退避）；
 # 启动时先跑一次 update.py（领魔粒+更新渠道），每天 07:00 再跑一次并重启网关子进程。
 # .env 开关：WORKBUDDY2API_AUTOSTART=0 不拉 workbuddy2api；
@@ -22,6 +23,16 @@ def load_env():
     return env
 
 ENV = load_env()
+
+def child_env():
+    # launchd 环境 PATH 很窄（无 /usr/sbin，scutil 找不到→读不到系统代理→
+    # 远程清单直连失败），子进程统一补全 PATH 并显式给代理变量。
+    env = dict(os.environ)
+    env["PATH"] = os.path.expanduser("~/.local/bin") + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    proxy = ENV.get("PROXY") or "http://127.0.0.1:1082"
+    env["HTTPS_PROXY"] = env["HTTP_PROXY"] = proxy
+    env["NO_PROXY"] = "127.0.0.1,localhost"
+    return env
 children = {}   # name -> {"proc": Popen|None, "cmd": [...], "log": path, "env": dict|None,
                 #          "next_start": ts, "backoff": sec, "port": int|None}
 stopping = False
@@ -46,7 +57,7 @@ def find_uv():
 def define_children():
     children["gateway"] = {
         "proc": None, "cmd": [PY, os.path.join(HERE, "proxy.py")],
-        "log": os.path.join(HERE, "gateway.log"), "env": None,
+        "log": os.path.join(HERE, "gateway.log"), "env": child_env(),
         "next_start": 0, "backoff": 2, "port": 4000}
     if ENV.get("WORKBUDDY2API_AUTOSTART", "1") == "0":
         log("workbuddy2api 自启已关闭（WORKBUDDY2API_AUTOSTART=0）")
@@ -55,9 +66,7 @@ def define_children():
     if not uv:
         log("workbuddy2api 未拉起：没找到 uv，装好 uv 后重跑 ./install.sh")
         return
-    env = dict(os.environ)
-    env["HTTPS_PROXY"] = env["HTTP_PROXY"] = "http://127.0.0.1:1082"
-    env["PATH"] = os.path.expanduser("~/.local/bin") + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    env = child_env()
     # Intel Mac 必须钉 cryptography==44.0.3（51 无 Intel 预编译包，会现编译 Rust 失败）
     children["workbuddy2api"] = {
         "proc": None,
@@ -103,7 +112,7 @@ def stop_child(name):
 def run_update():
     log("跑 update.py（领魔粒+更新渠道）")
     try:
-        subprocess.run([PY, os.path.join(HERE, "update.py")], cwd=HERE, timeout=900)
+        subprocess.run([PY, os.path.join(HERE, "update.py")], cwd=HERE, timeout=900, env=child_env())
     except Exception as e:
         log("update.py 失败（不影响现有渠道）", type(e).__name__, e)
 
@@ -116,7 +125,7 @@ def run_checkin():
         with open(os.path.join(HERE, "checkin", "signin.out.log"), "a") as f:
             subprocess.run([PY, script, "auto"], cwd=os.path.join(HERE, "checkin"),
                            stdout=f, stderr=f, timeout=600,
-                           env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+                           env=dict(child_env(), PYTHONIOENCODING="utf-8"))
     except Exception as e:
         log("签到失败", type(e).__name__, e)
 
