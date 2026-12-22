@@ -1,24 +1,145 @@
-# 免费额度聚合网关 v5（签到 + 客户端额度整合版）
+<div align="center">
 
-零依赖主体：proxy.py 转发+故障转移，update.py 每天 07:00 抓清单。
-WorkBuddy 只填一条：接口 http://127.0.0.1:4000/v1，模型 auto（看图 vision），Key 任意填。
-后台按到手积分/额度实际过期日排序、短的先用长的后用（2026-12-22 核实）：魔搭Pro→魔搭Flash（每日登录200+绑阿里云50短期魔粒，发放后24小时过期，系统先扣最临近过期的）→OpenRouter免费三条（50次/日，00:00 UTC重置）→Groq（每日上限，滚动重置）→AMD中国站（点数每日北京时间00:00重置）→workbuddy2api（WorkBuddy签到积分仅当月有效、次月1日清零，欢迎积分14天，Free月积分当月有效；Trae国内版签到积分31个自然日、每月登录500分当月有效；渠道内模型偏好 deepseek-v4.1-flash-1214 不变）→SCNet（新客1000万Token到账后30天）→百炼（新人额度每模型约100万Token，90天）→TokenHub（新人免费额度领取后1年，官方文档口径）→智谱（GLM-4.7-Flash长期免费）→NIM两条（已取消积分制、只有速率限制，无到期日）→硅基流动（免费小模型长期免费）。
-没填 Key 的渠道自动跳过。自启只注册一个总管服务 com.freeagg.free-aggregator（入口文件 free-aggregator，登录项显示 free-aggregator）：拉起网关+workbuddy2api、崩了自动重启、每天 07:00 更新渠道；旧版四个服务重跑 install.sh 自动清理。
-**文件夹必须放主目录**（~/free-aggregator），Downloads/桌面/文稿受 macOS 隐私保护，后台服务读不到。
+# ⚡ free-aggregator
 
-安装：.env.example 改名 .env 填 Key → 终端运行 ./install.sh → WorkBuddy 测试连接。重跑幂等。
+**把散落在十几个平台的免费大模型额度，聚合成一个接口。**
 
-## v5 整合
-1. **魔搭自动领魔粒**：每天更新时用 .env 的魔搭 token 以网页登录态触发每日 200+50 魔粒，
-   并查余额确认；失败不阻断。开关 MODELSCOPE_AUTO_CLAIM（默认开，=0 关）。
-2. **WorkBuddy 自动签到**：默认由 workbuddy2api 管理页的全局自动签到负责（覆盖国内/国外/Trae）；
-   checkin/signin.py 只在 .env 里 WORKBUDDY_AUTO_SIGNIN=1 时由总管定时跑（每天 00:05 + 每 4 小时补签），
-   两边别同时开。见 checkin/README.md。
-3. **workbuddy2api 渠道**：把 WorkBuddy/Qoder 等客户端额度转成本地 127.0.0.1:8787 接口，
-   按积分过期日排在每日失效组之后进聚合链（模型偏好 deepseek-v4.1-flash-1214 → deepseek-v4.1-flash → deepseek-v4.1-flash-sg）。安装见 docs/workbuddy2api-setup.md。源码不打包进来，自行 uv 安装。
+填一次 Key，之后只用一个地址、一个模型名 `auto` ——
+哪家额度先过期先花哪家，哪家挂了自动切下一家。
 
-## 风险（整合前已确认认账）
-- 魔搭领取、WorkBuddy 签到、workbuddy2api 都是逆向接口/模拟客户端，**可能违反各家条款，
-  有封号/冻结风险**（魔搭是实名绑阿里云账号）；客户端一更新就可能失效，维护会断裂。
-- Key 与登录态只存本机；审计未发现把凭据发往非官方地址的代码路径（2026-12-22 审计）。
-- 不想冒某一家风险：关对应开关即可，其余渠道不受影响。
+![macOS](https://img.shields.io/badge/macOS-仅支持-black?logo=apple)
+![Python](https://img.shields.io/badge/Python-零依赖标准库-3776AB?logo=python&logoColor=white)
+![Channels](https://img.shields.io/badge/渠道-15_条-brightgreen)
+![License](https://img.shields.io/badge/第三方组件-MIT-blue)
+
+</div>
+
+---
+
+## 😖 痛点
+
+- 免费额度到处都是：魔搭、OpenRouter、Groq、百炼、智谱……每家一个 Key、一个接口，客户端里要配十几遍。
+- 额度还会**过期**：魔粒 24 小时清零、每日额度不用白不用、签到积分月底作废 —— 手动根本花不完顺序。
+- 每天还要手动登录领魔粒、签到，漏一天亏一天。
+
+## ✨ 它帮你做什么
+
+| | |
+|---|---|
+| 🔌 **一个接口** | 客户端只填 `http://127.0.0.1:4000/v1` + 模型 `auto`（看图用 `vision`），Key 任意填 |
+| ⏳ **按过期日花额度** | 15 条渠道按「到手积分实际过期日」排序：先花要过期的，长期免费的垫底 |
+| 🔁 **自动故障转移** | 限流、报错、超时自动切下一家，你无感 |
+| 🎁 **自动领取** | 魔搭魔粒每天自动领（200 + 绑阿里云 50），不用再手动登录 |
+| 🆕 **模型自动跟新** | 每天 07:00 拉最新渠道清单，OpenRouter/NIM 免费模型自动挑最新 |
+| 🪶 **极轻** | 主体零依赖，只用 macOS 自带 Python 标准库；自启只占一个登录项 |
+| 🔒 **Key 不出本机** | 所有 Key 只存在你电脑的 `.env` 里，网关只监听 `127.0.0.1` |
+
+## 🚀 30 秒上手
+
+> ⚠️ 文件夹必须放在主目录 `~/free-aggregator`，不要放 Downloads / 桌面 / 文稿
+> （macOS 隐私保护会让后台服务读不到脚本）。
+
+```bash
+git clone https://github.com/leezhxxx/free-aggregator.git ~/free-aggregator
+cd ~/free-aggregator
+cp .env.example .env        # 打开 .env，把你有的 Key 填进去，没填的渠道自动跳过
+./install.sh                # 注册自启 + 启动网关，看到「网关已启动」就是成了
+```
+
+然后在你的客户端（WorkBuddy / Cherry Studio / 任何 OpenAI 兼容客户端）里加一个自定义模型：
+
+| 填什么 | 值 |
+|---|---|
+| 接口地址 | `http://127.0.0.1:4000/v1` |
+| 模型名 | `auto`（发图片时用 `vision`） |
+| API Key | 任意填，比如 `sk-local` |
+
+验证一下网关活着：
+
+```bash
+curl http://127.0.0.1:4000/v1/models
+# {"object": "list", "data": [{"id": "auto", ...}, {"id": "vision", ...}]}
+```
+
+完事。以后开机自动运行，每天 07:00 自动更新渠道、自动领魔粒，不用再管它。
+
+## 📋 渠道一览（按使用顺序）
+
+排序原则一句话：**先花会过期的，长期免费的留着兜底。**
+
+| 顺序 | 平台 | 默认模型 | 额度过期 | 领 Key |
+|---|---|---|---|---|
+| 1–2 | 魔搭 ModelScope | DeepSeek-V4-Pro / V4.1-Flash | 魔粒 **24 小时** | [访问令牌](https://modelscope.cn/my/myaccesstoken)（需绑已实名阿里云） |
+| 3–5 | OpenRouter 免费模型 ×3 | 每天自动挑最新 | 每日重置 | [Keys](https://openrouter.ai/settings/keys) |
+| 6 | Groq | gpt-oss-120b | 每日重置 | [Keys](https://console.groq.com/keys)（大陆可能连不上，连不上自动跳过） |
+| 7 | AMD 中国站 | DeepSeek-V4.1-Flash（看图） | 每日重置 | [开发者计划](https://developer.amd.com.cn/radeon) |
+| 8 | workbuddy2api（可选） | deepseek-v4.1-flash-1214 | 签到积分当月清零 | 见下方进阶节 |
+| 9 | SCNet 国家超算 | GLM-5.3-Flash | 新客额度到账后 30 天 | [控制台](https://www.scnet.cn/ui/llm/) |
+| 10 | 阿里百炼 | deepseek-v4.1-flash | 新人额度约 90 天 | [百炼控制台](https://bailian.console.aliyun.com)（先开「免费额度用完即停」） |
+| 11 | 腾讯 TokenHub | GLM 系列 | 新人额度约 1 年 | [TokenHub](https://console.cloud.tencent.com/tokenhub) |
+| 12 | 智谱 | glm-4.7-flash | 长期免费 | [开放平台](https://open.bigmodel.cn/) |
+| 13–14 | NVIDIA NIM ×2 | 每天自动挑 | 只有速率限制 | [build.nvidia.com](https://build.nvidia.com) |
+| 15 | 硅基流动 | Xing4.0-29B | 长期免费 | [API 密钥](https://cloud.siliconflow.cn/account/ak) |
+
+只填一两家的 Key 也能跑，填得越多，链越长、越不容易断。
+
+## 🧩 进阶（可选）：把客户端额度也聚合进来
+
+WorkBuddy、Trae、Qoder 这类客户端里的积分，本来只能在客户端里花。
+装上 [workbuddy2api](docs/workbuddy2api-setup.md) 后，它会变成链上的一条渠道
+（默认挑 `deepseek-v4.1-flash-1214`），签到也由它全局自动完成。
+不装完全不影响其余 14 条渠道。
+
+## ⚙️ 配置开关（都在 `.env` 里）
+
+| 开关 | 默认 | 说明 |
+|---|---|---|
+| `MODELSCOPE_AUTO_CLAIM` | `1` | 魔搭魔粒自动领取，`=0` 关闭 |
+| `WORKBUDDY2API_AUTOSTART` | `1` | 总管自动拉起 workbuddy2api（需装 [uv](https://docs.astral.sh/uv/)），`=0` 关闭 |
+| `WORKBUDDY_AUTO_SIGNIN` | `0` | 备用签到脚本，签到已归 workbuddy2api，一般不用开 |
+| `MANIFEST_URL` | 本仓库清单 | 删掉这行 = 纯本地运行，不再拉远程清单 |
+
+改完 `.env` 重跑一次 `./install.sh` 生效（幂等，随便重跑）。
+
+## 🏗️ 架构
+
+```
+你的客户端 ──▶ 127.0.0.1:4000 (proxy.py 网关)
+                  │  按过期顺序逐家试，失败自动切下一家
+                  ├─▶ 魔搭 / OpenRouter / Groq / AMD / 百炼 / 智谱 / …（直连各家官方接口）
+                  └─▶ 127.0.0.1:8787 workbuddy2api（可选，客户端额度）
+
+总管 free-aggregator（唯一登录项）：拉起网关 + workbuddy2api，崩了自动重启
+每天 07:00：领魔粒 → 拉最新清单 → 生成渠道 → 重启网关
+GitHub Actions 每天刷新清单里的 OpenRouter / NIM 最新免费模型
+```
+
+## ❓ 常见问题
+
+**装完网关连不上？**
+先看文件夹是不是在 `~/free-aggregator`。在 Downloads/桌面/文稿里，后台服务会被 macOS 隐私保护拦住，挪到主目录重跑 `./install.sh`。
+
+**某条渠道一直失败？**
+看 `supervisor.log` 和 `gateway.log`。海外渠道（OpenRouter、Groq、NIM）需要代理能通，脚本会自动读 macOS 系统代理；没填 Key 的渠道会自动跳过，不算故障。
+
+**渠道数突然变少？**
+多半是远程清单没拉到或某家模型列表抓取失败，看 `supervisor.log` 当天 07:00 的输出；重跑 `./install.sh` 即可重新生成。
+
+**怎么停掉它？**
+系统设置 → 通用 → 登录项与扩展，关掉 `free-aggregator`；或终端执行
+`launchctl bootout gui/$(id -u)/com.freeagg.free-aggregator`。
+
+## ⚠️ 免责声明
+
+- 本项目与各平台无任何官方关系。魔搭自动领取、WorkBuddy 签到、workbuddy2api
+  属于模拟客户端/逆向接口，**可能违反各家服务条款，有封号或冻结风险**，
+  客户端更新后也可能失效。不想冒某家的风险，关掉对应开关即可，其余渠道不受影响。
+- 各平台免费额度的规则、有效期以官方最新说明为准，本 README 的数字为 2026-12-22 核实值。
+- Key 和登录态只存本机，请勿把 `.env` 提交到任何仓库或发给任何人。
+
+## 📄 License
+
+本仓库自有代码可自由使用。第三方组件：
+
+- `checkin/signin.py` 来自 [88lin/workbuddy-auto-signin](https://github.com/88lin/workbuddy-auto-signin)（MIT，Copyright (c) 2026 88lin），原样复制，出处见 [checkin/README.md](checkin/README.md)。
+- workbuddy2api 为外部项目 [hawklithm/workbuddy2api](https://github.com/hawklithm/workbuddy2api)（MIT），不打包在本仓库内，自行安装。
