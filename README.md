@@ -2,8 +2,8 @@
 
 零依赖主体：proxy.py 转发+故障转移，update.py 每天 07:00 抓清单。
 WorkBuddy 只填一条：接口 http://127.0.0.1:4000/v1，模型 auto（看图 vision），Key 任意填。
-后台顺序：魔搭Pro→魔搭Flash→百炼→TokenHub→SCNet→智谱→OpenRouter→NIM→Groq→AMD→硅基流动→workbuddy2api（本机代理，通了才进链）。
-没填 Key 的渠道自动跳过。开机自启，崩了自动拉起。
+后台顺序：workbuddy2api（本机代理，通了才进链，默认 deepseek-v4.1-flash-1214）→魔搭Pro→魔搭Flash→百炼→TokenHub→SCNet→智谱→OpenRouter→NIM→Groq→AMD→硅基流动。
+没填 Key 的渠道自动跳过。自启只注册一个总管服务 com.freeagg.supervisor（supervisor.py，登录项一个 python3）：拉起网关+workbuddy2api、崩了自动重启、每天 07:00 更新渠道；旧版四个服务重跑 install.sh 自动清理。
 **文件夹必须放主目录**（~/free-aggregator），Downloads/桌面/文稿受 macOS 隐私保护，后台服务读不到。
 
 安装：.env.example 改名 .env 填 Key → 终端运行 ./install.sh → WorkBuddy 测试连接。重跑幂等。
@@ -11,10 +11,11 @@ WorkBuddy 只填一条：接口 http://127.0.0.1:4000/v1，模型 auto（看图 
 ## v5 整合
 1. **魔搭自动领魔粒**：每天更新时用 .env 的魔搭 token 以网页登录态触发每日 200+50 魔粒，
    并查余额确认；失败不阻断。开关 MODELSCOPE_AUTO_CLAIM（默认开，=0 关）。
-2. **WorkBuddy 自动签到**：checkin/signin.py 放入后 install.sh 注册 launchd
-   （每天 00:05 + 每 4 小时补签）。开关 WORKBUDDY_AUTO_SIGNIN（默认开，=0 关）。见 checkin/README.md。
+2. **WorkBuddy 自动签到**：默认由 workbuddy2api 管理页的全局自动签到负责（覆盖国内/国外/Trae）；
+   checkin/signin.py 只在 .env 里 WORKBUDDY_AUTO_SIGNIN=1 时由总管定时跑（每天 00:05 + 每 4 小时补签），
+   两边别同时开。见 checkin/README.md。
 3. **workbuddy2api 渠道**：把 WorkBuddy/Qoder 等客户端额度转成本地 127.0.0.1:8787 接口，
-   作为最低优先级渠道进聚合链。安装见 docs/workbuddy2api-setup.md。源码不打包进来，自行 uv 安装。
+   作为链首渠道进聚合链（模型偏好 deepseek-v4.1-flash-1214 → deepseek-v4.1-flash → deepseek-v4.1-flash-sg）。安装见 docs/workbuddy2api-setup.md。源码不打包进来，自行 uv 安装。
 
 ## 风险（整合前已确认认账）
 - 魔搭领取、WorkBuddy 签到、workbuddy2api 都是逆向接口/模拟客户端，**可能违反各家条款，
