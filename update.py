@@ -110,10 +110,17 @@ for p in sorted(manifest["providers"], key=lambda x: x["priority"]):
         if not ids:
             print(p["name"], ": 本机代理未启动或无模型，跳过（见 docs/workbuddy2api-setup.md）")
             continue
-        model = p.get("model") if p.get("model") in ids else None
+        # 挑模型：指定 model 精确命中 → prefer 逐个精确 id 命中（大小写不敏感）
+        # → prefer 子串命中 → ids[0]。精确优先防子串陷阱：prefer
+        # "deepseek-v4.1-flash" 子串会先命中 -1214/-sg 变体，精确匹配才轮得到它本身。
+        lower = {i.lower(): i for i in ids}
+        model = lower.get((p.get("model") or "").lower())
         if not model:
             for pat in p.get("prefer", []):
-                hits = [i for i in ids if pat in i]
+                if pat.lower() in lower: model = lower[pat.lower()]; break
+        if not model:
+            for pat in p.get("prefer", []):
+                hits = [i for i in ids if pat.lower() in i.lower()]
                 if hits: model = hits[0]; break
         if not model: model = ids[0]
         channels.append({"name": p["name"], "model": model, "base": p["base"], "key_env": p["key_env"]})
