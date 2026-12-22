@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+# free-aggregator 总管入口：launchd 直接指向本文件，登录项显示 free-aggregator
+# （显示名取可执行文件名）；逻辑在同目录 supervisor.py。
+import os, runpy, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "supervisor.py"), run_name="__main__")
