@@ -13,7 +13,7 @@
 ## 安装与启动（Intel Mac）
 1. 装 uv（已装跳过）：`curl -LsSf https://astral.sh/uv/install.sh | sh`
 2. 启动：不用手动开终端。free-aggregator 的 ./install.sh 只注册一个总管服务
-   com.freeagg.supervisor，由它拉起 workbuddy2api（崩溃自动重启，日志 workbuddy2api.log，
+   com.freeagg.free-aggregator，由它拉起 workbuddy2api（崩溃自动重启，日志 workbuddy2api.log，
    环境变量已带代理 127.0.0.1:1082），等价命令：
    `uv run --python 3.12 --with workbuddy2api --with "cryptography==44.0.3" python -m codebuddy_proxy`
    默认监听 127.0.0.1:8787。关自启：.env 里 WORKBUDDY2API_AUTOSTART=0 后重跑 ./install.sh。
