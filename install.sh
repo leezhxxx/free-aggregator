@@ -10,6 +10,26 @@ case "$DIR" in
 esac
 [ -f "$DIR/.env" ] || { echo "先把 .env.example 改名为 .env 并填 Key"; exit 1; }
 mkdir -p ~/Library/LaunchAgents
+# 幂等注册 launchd 服务：bootout 后等旧服务卸干净再 bootstrap（紧接着 bootstrap 会报
+# Bootstrap failed: 5 Input/output error）；重试几次仍失败就 kickstart 已加载的服务，
+# 再不行打印警告继续——单个服务注册失败绝不中断 install，渠道更新必须跑完。
+register_service() {
+  local label="$1" plist="$2" i
+  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  sleep 1
+  for i in 1 2 3; do
+    if launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null; then
+      return 0
+    fi
+    sleep 2
+  done
+  if launchctl kickstart -k "gui/$(id -u)/$label" 2>/dev/null; then
+    echo "警告：$label 重新注册失败，已重启现有服务继续"
+    return 0
+  fi
+  echo "警告：$label 注册失败（plist 已写入 ~/Library/LaunchAgents，重启 Mac 后会自动加载），继续安装"
+  return 0
+}
 # workbuddy2api 开机自启（.env 开关 WORKBUDDY2API_AUTOSTART 默认开，=0 关闭）
 # Intel Mac 必须钉 cryptography==44.0.3（51 无 Intel 预编译包，会现编译 Rust 失败）
 if grep -q '^WORKBUDDY2API_AUTOSTART=0' "$DIR/.env"; then
@@ -40,8 +60,7 @@ else
 <key>StandardErrorPath</key><string>$DIR/workbuddy2api.log</string>
 </dict></plist>
 PLIST
-    launchctl bootout gui/$(id -u)/com.freeagg.workbuddy2api 2>/dev/null || true
-    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.freeagg.workbuddy2api.plist
+    register_service com.freeagg.workbuddy2api ~/Library/LaunchAgents/com.freeagg.workbuddy2api.plist
     echo "workbuddy2api 自启已注册（开机自启 + 崩溃重启，日志 workbuddy2api.log）"
     # 等它起来再跑渠道更新，这样本次 install 就能把渠道进链（首次 uv 拉依赖可能超过等待，超时不阻断）
     for i in $(seq 1 30); do
@@ -55,7 +74,7 @@ PLIST
     fi
   fi
 fi
-python3 "$DIR/update.py"
+python3 "$DIR/update.py" || echo "警告：渠道更新失败，继续注册服务（稍后重跑 ./install.sh）"
 cat > ~/Library/LaunchAgents/com.freeagg.gateway.plist <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -79,10 +98,8 @@ cat > ~/Library/LaunchAgents/com.freeagg.update.plist <<PLIST
 <key>StandardErrorPath</key><string>$DIR/update.log</string>
 </dict></plist>
 PLIST
-launchctl bootout gui/$(id -u)/com.freeagg.gateway 2>/dev/null || true
-launchctl bootout gui/$(id -u)/com.freeagg.update 2>/dev/null || true
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.freeagg.gateway.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.freeagg.update.plist
+register_service com.freeagg.gateway ~/Library/LaunchAgents/com.freeagg.gateway.plist
+register_service com.freeagg.update ~/Library/LaunchAgents/com.freeagg.update.plist
 # WorkBuddy 自动签到（checkin/signin.py 存在且 .env 开关未关时注册；每天 00:05 + 每 4 小时轮询补签）
 if [ -f "$DIR/checkin/signin.py" ] && ! grep -q '^WORKBUDDY_AUTO_SIGNIN=0' "$DIR/.env"; then
   cat > ~/Library/LaunchAgents/com.freeagg.checkin.plist <<PLIST
@@ -100,11 +117,11 @@ if [ -f "$DIR/checkin/signin.py" ] && ! grep -q '^WORKBUDDY_AUTO_SIGNIN=0' "$DIR
 <key>StandardErrorPath</key><string>$DIR/checkin/signin.err.log</string>
 </dict></plist>
 PLIST
-  launchctl bootout gui/$(id -u)/com.freeagg.checkin 2>/dev/null || true
-  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.freeagg.checkin.plist
+  register_service com.freeagg.checkin ~/Library/LaunchAgents/com.freeagg.checkin.plist
   echo "WorkBuddy 自动签到已注册（每天 00:05 + 每 4 小时补签）"
 else
+  launchctl bootout "gui/$(id -u)/com.freeagg.checkin" 2>/dev/null || true
   echo "WorkBuddy 自动签到未注册（checkin/signin.py 不存在或开关已关）"
 fi
 sleep 2
-curl -s http://127.0.0.1:4000/v1/models; echo; echo "网关已启动"
+curl -s http://127.0.0.1:4000/v1/models || echo "（网关暂未响应，看 gateway.log）"; echo; echo "网关已启动"
