@@ -117,11 +117,11 @@
    "key_env": "WORKBUDDY2API_KEY",
    "model": "",
    "dynamic": "local-proxy",
-   "priority": 12,
+   "priority": 0,
    "prefer": [
-    "DeepSeek-V4-Pro",
-    "DeepSeek-V4",
-    "GLM"
+    "deepseek-v4.1-flash-1214",
+    "deepseek-v4.1-flash",
+    "deepseek-v4.1-flash-sg"
    ]
   }
  ],
