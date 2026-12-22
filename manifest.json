@@ -61,8 +61,8 @@
       "dynamic": "local-proxy",
       "priority": 5,
       "prefer": [
-        "deepseek-v4.1-flash-1214",
         "deepseek-v4.1-flash",
+        "deepseek-v4.1-flash-1214",
         "deepseek-v4.1-flash-sg"
       ]
     },
