@@ -117,7 +117,12 @@
    "key_env": "WORKBUDDY2API_KEY",
    "model": "",
    "dynamic": "local-proxy",
-   "priority": 12
+   "priority": 12,
+   "prefer": [
+    "DeepSeek-V4-Pro",
+    "DeepSeek-V4",
+    "GLM"
+   ]
   }
  ],
  "openrouter_free_top": [
