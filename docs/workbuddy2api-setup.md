@@ -7,17 +7,22 @@
 
 ## 现状注意
 - 需要 Python ≥3.10 + FastAPI/uvicorn/httpx/cryptography 等依赖，macOS 自带 3.9.6 不够，用 uv 建独立环境。
-- PyPI 当前是 2.0.8；主干 2.0.9 依赖的 buddy-agent-auth / buddy-agent-checkin 组件尚未发布，
-  源码启动要自己 build 两个 wheel。先用 PyPI 2.0.8 小样验证，别一上来追主干。
+- PyPI 已有 2.0.9。Intel Mac 必须钉 cryptography==44.0.3：51 版无 Intel 预编译包，
+  uv 会现编译 Rust 并大概率失败。install.sh 自启已带这个钉版。
 
 ## 安装与启动（Intel Mac）
 1. 装 uv（已装跳过）：`curl -LsSf https://astral.sh/uv/install.sh | sh`
-2. 启动（uv 自动拉 Python 3.12 与依赖）：
-   `uv run --python 3.12 --with workbuddy2api python -m codebuddy_proxy`
-   默认监听 127.0.0.1:8787。保持终端开着，或自行做 launchd 常驻（文件夹别放 Downloads/桌面/文稿）。
+2. 启动：不用手动开终端。free-aggregator 的 ./install.sh 已注册 launchd 自启
+   （com.freeagg.workbuddy2api，开机自启 + 崩溃重启，日志 workbuddy2api.log，
+   环境变量已带代理 127.0.0.1:1082），等价命令：
+   `uv run --python 3.12 --with workbuddy2api --with "cryptography==44.0.3" python -m codebuddy_proxy`
+   默认监听 127.0.0.1:8787。关自启：.env 里 WORKBUDDY2API_AUTOSTART=0 后重跑 ./install.sh。
+   没装 uv 时 install.sh 会打印提示并跳过自启，装好 uv 重跑即可。
 3. 浏览器打开管理页 http://127.0.0.1:8787/admin ，按页面引导关联账号
    （浏览器登录/设备授权/关联桌面档案）。凭据只存本机（~/.workbuddy2api/）。
-4. 在管理页开启各供应商的自动签到（默认关，逐个手动开）。
+4. **不要开启管理页里的自动签到**（保持默认关）。WorkBuddy 签到已由 free-aggregator 的
+   checkin/signin.py 定时负责（每天 00:05 + 每 4 小时补签）；两边都开会同一天重复签到，
+   多一倍异常请求、更像脚本。workbuddy2api 只负责把额度转成 API 渠道。
 5. 验证：
    `curl http://127.0.0.1:8787/v1/models`
    有模型列表即通。再发一条真实对话确认能回、工具调用正常。
@@ -26,4 +31,5 @@
 - .env 里 WORKBUDDY2API_KEY 任意填（示例已预填）。
 - 每天 07:00 更新时 update.py 自动探测 127.0.0.1:8787，通了才把 workbuddy2api
   作为最低优先级渠道（排官方 API 之后）进自动切换链；没启动自动跳过，不影响主力。
-- 想立即生效：启动 workbuddy2api 后在 free-aggregator 目录重跑 ./install.sh。
+- 想立即生效：重跑 ./install.sh（它会先注册/拉起自启、等 8787 响应，再跑渠道更新，
+  本次就能把渠道进链；首次拉依赖超时的话等它起来再重跑一次）。
