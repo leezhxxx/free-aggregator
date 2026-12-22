@@ -2,7 +2,7 @@
 # 每天：1) 拉远程渠道清单 manifest（有 MANIFEST_URL 时，失败用本地副本）
 #       2) 对每个填了 Key 的平台查 /models，按 prefer 规则挑最新可用模型
 #       3) OpenRouter/NIM 动态抓免费清单  4) 写 channels.json + 缺 Key 提醒
-import json, os, subprocess
+import json, os, subprocess, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 def env():
     e = {}
@@ -18,7 +18,7 @@ def sys_proxy():
     # .env 里 PROXY 优先；否则读 macOS 系统代理（终端/curl 默认不走系统代理）
     if ENV.get("PROXY"): return ENV["PROXY"]
     try:
-        out = subprocess.run(["scutil", "--proxy"], capture_output=True, timeout=5).stdout.decode()
+        out = subprocess.run(["/usr/sbin/scutil", "--proxy"], capture_output=True, timeout=5).stdout.decode()
         d = {}
         for line in out.splitlines():
             if ":" in line:
@@ -28,18 +28,19 @@ def sys_proxy():
     except Exception: pass
     return None
 PROXY = sys_proxy()
-def get(url, key=None):
+def get(url, key=None, tries=2):
     # 先直连（国内平台快），失败再走系统代理（海外清单/OpenRouter/NIM/Groq）
     for proxy in [None, PROXY]:
         cmd = ["curl", "-sS", "--http1.1", "-m", "60"]
         if proxy: cmd += ["-x", proxy]
         if key: cmd += ["-H", "Authorization: Bearer " + key]
         cmd.append(url)
-        for _ in range(2):
+        for i in range(tries):
             try:
                 out = subprocess.run(cmd, capture_output=True, timeout=70)
                 return json.loads(out.stdout.decode())
-            except Exception: pass
+            except Exception:
+                if i + 1 < tries: time.sleep(3)
         if not PROXY: break
     return None
 def modelscope_claim():
@@ -80,7 +81,8 @@ def modelscope_claim():
 modelscope_claim()
 manifest = None
 if ENV.get("MANIFEST_URL"):
-    manifest = get(ENV["MANIFEST_URL"])
+    manifest = get(ENV["MANIFEST_URL"], tries=3)
+    if not (isinstance(manifest, dict) and manifest.get("providers")): manifest = None
     print("远程清单:", "拉取成功" if manifest else "拉取失败，用本地副本")
 if not manifest:
     manifest = json.load(open(os.path.join(HERE, "manifest.json")))
@@ -128,22 +130,34 @@ for p in sorted(manifest["providers"], key=lambda x: x["priority"]):
         continue
     if p.get("dynamic") == "openrouter-free":
         data = get(p["base"] + "/models")
-        if data:
+        free = []
+        if data and isinstance(data.get("data"), list):
             free = [m for m in data["data"] if m["id"].endswith(":free")
                     and (m.get("context_length") or 0) >= 131072
                     and "tools" in (m.get("supported_parameters") or [])]
             free.sort(key=lambda m: -(m.get("context_length") or 0))
-            for m in free[:3]:
-                channels.append({"name": p["name"], "model": m["id"], "base": p["base"], "key_env": p["key_env"]})
-            print("openrouter:", [m["id"] for m in free[:3]])
+        ids = [m["id"] for m in free[:3]]
+        if not ids:
+            # 在线抓取失败：用清单里 Actions 每日刷新的 openrouter_free_top 兜底，别掉渠道
+            ids = [i for i in manifest.get("openrouter_free_top", []) if isinstance(i, str)][:3]
+            if ids: print("openrouter: 在线抓取失败，用清单兜底", ids)
+        for mid in ids:
+            channels.append({"name": p["name"], "model": mid, "base": p["base"], "key_env": p["key_env"]})
+        if ids and free: print("openrouter:", ids)
         continue
     if p.get("dynamic") == "nim-list":
         data = get(p["base"] + "/models")
-        if data:
+        want = ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"]
+        if data and isinstance(data.get("data"), list):
             ids = {m["id"] for m in data["data"]}
-            for mid in ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"]:
-                if mid in ids:
-                    channels.append({"name": p["name"], "model": mid, "base": p["base"], "key_env": p["key_env"], "vision": "vl" in mid})
+            picked = [mid for mid in want if mid in ids]
+        else:
+            # 在线抓取失败：用清单 nim_available 兜底
+            avail = [i for i in manifest.get("nim_available", []) if isinstance(i, str)]
+            picked = [mid for mid in want if mid in avail] or avail[:2]
+            if picked: print("nim: 在线抓取失败，用清单兜底", picked)
+        for mid in picked:
+            channels.append({"name": p["name"], "model": mid, "base": p["base"], "key_env": p["key_env"], "vision": "vl" in mid})
         continue
     model = p["model"]
     data = get(p["base"] + "/models", key)
