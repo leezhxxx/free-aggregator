@@ -42,6 +42,37 @@ def get(url, key=None):
             except Exception: pass
         if not PROXY: break
     return None
+def modelscope_claim():
+    # 魔搭每日魔粒：无官方签到接口，带 token 以网页登录态调 login/info 触发发放
+    # （机制借鉴 MisonL/magpie-plugin-msmoli 审计结论）。模拟登录可能违反魔搭条款，
+    # 有冻结/拉黑风险；.env 里 MODELSCOPE_AUTO_CLAIM=0 可关。失败不阻断更新。
+    if ENV.get("MODELSCOPE_AUTO_CLAIM", "1") == "0":
+        print("魔搭魔粒: 已关闭自动领取"); return
+    token = ENV.get("MODELSCOPE_API_KEY")
+    if not token:
+        print("魔搭魔粒: 未填 MODELSCOPE_API_KEY，跳过"); return
+    ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+    def call(path):
+        cmd = ["curl", "-sS", "--http1.1", "-m", "30", "--max-redirs", "0",
+               "-H", "Cookie: m_session_id=" + token,
+               "-H", "User-Agent: " + ua,
+               "-H", "Referer: https://modelscope.cn/",
+               "https://modelscope.cn" + path]
+        out = subprocess.run(cmd, capture_output=True, timeout=40)
+        return json.loads(out.stdout.decode())
+    try:
+        info = call("/api/v1/users/login/info")
+        ok = bool(info.get("Data") or info.get("data"))
+        bal = None
+        try:
+            b = call("/openapi/v1/magicubes/balance")
+            bal = (b.get("Data") or b.get("data") or {}).get("balance")
+        except Exception: pass
+        print("魔搭魔粒:", "领取请求已发送" if ok else "登录态无效/未发放",
+              ("余额 " + str(bal)) if bal is not None else "余额未查到")
+    except Exception as e:
+        print("魔搭魔粒: 领取失败（不影响渠道更新）", type(e).__name__)
+modelscope_claim()
 manifest = None
 if ENV.get("MANIFEST_URL"):
     manifest = get(ENV["MANIFEST_URL"])
@@ -53,6 +84,22 @@ for p in sorted(manifest["providers"], key=lambda x: x["priority"]):
     key = ENV.get(p["key_env"])
     if not key:
         missing.append(p["name"] + "（填 " + p["key_env"] + " 后自动启用）"); continue
+    if p.get("dynamic") == "local-proxy":
+        # workbuddy2api 等本机代理渠道：探测端口，通了才进链，不通静默跳过
+        try:
+            out = subprocess.run(["curl", "-sS", "-m", "3", "-H", "Authorization: Bearer " + key,
+                                  p["base"] + "/models"], capture_output=True, timeout=5)
+            data = json.loads(out.stdout.decode())
+        except Exception:
+            data = None
+        ids = [m.get("id", "") for m in (data or {}).get("data", [])] if isinstance(data, dict) else []
+        if not ids:
+            print(p["name"], ": 本机代理未启动或无模型，跳过（见 docs/workbuddy2api-setup.md）")
+            continue
+        model = p.get("model") if p.get("model") in ids else ids[0]
+        channels.append({"name": p["name"], "model": model, "base": p["base"], "key_env": p["key_env"]})
+        print(p["name"], "->", model)
+        continue
     if p.get("dynamic") == "openrouter-free":
         data = get(p["base"] + "/models")
         if data:
