@@ -97,11 +97,25 @@ for p in sorted(manifest["providers"], key=lambda x: x["priority"]):
             data = json.loads(out.stdout.decode())
         except Exception:
             data = None
-        ids = [m.get("id", "") for m in (data or {}).get("data", [])] if isinstance(data, dict) else []
+        # 兼容两种 /models 结构：OpenAI 式 {"data":[...]} 与
+        # workbuddy2api 式 {"models":[...],"catalog":{...}}（无顶层 data）
+        items = []
+        if isinstance(data, dict):
+            for k in ("data", "models"):
+                if isinstance(data.get(k), list): items += data[k]
+        ids = []
+        for m in items:
+            mid = m if isinstance(m, str) else (m.get("id") or m.get("name") or m.get("model") or "") if isinstance(m, dict) else ""
+            if mid and mid not in ids: ids.append(mid)
         if not ids:
             print(p["name"], ": 本机代理未启动或无模型，跳过（见 docs/workbuddy2api-setup.md）")
             continue
-        model = p.get("model") if p.get("model") in ids else ids[0]
+        model = p.get("model") if p.get("model") in ids else None
+        if not model:
+            for pat in p.get("prefer", []):
+                hits = [i for i in ids if pat in i]
+                if hits: model = hits[0]; break
+        if not model: model = ids[0]
         channels.append({"name": p["name"], "model": model, "base": p["base"], "key_env": p["key_env"]})
         print(p["name"], "->", model)
         continue
