@@ -6,8 +6,8 @@ https://github.com/88lin/workbuddy-auto-signin ），锁定 commit
 SHA-256 c7de32b0459facb7f10668a5d2c4300a0c9ad9ccf50073760595ef47d0682187。
 经用户 2026-12-22 明确同意 vendoring 进本包。
 
-重跑 ../install.sh 即自动注册 launchd（每天 00:05 + 每 4 小时轮询补签；
-.env 里 WORKBUDDY_AUTO_SIGNIN=0 可关，默认开）。
+默认不启用：签到归 workbuddy2api 管理页全局自动签到（覆盖国内/国外/Trae）。
+仅作备用：.env 里 WORKBUDDY_AUTO_SIGNIN=1 后重跑 ../install.sh，总管每天 00:05 + 每 4 小时跑它（只签国内版，两边别同时开）。
 脚本只读本机 WorkBuddy 登录态、只打腾讯官方域名；不启用 Server酱通知
 （不要设 WORKBUDDY_SERVERCHAN_SENDKEY）。
 
