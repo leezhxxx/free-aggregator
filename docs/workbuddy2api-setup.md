@@ -15,7 +15,7 @@
 2. 启动：不用手动开终端。free-aggregator 的 ./install.sh 只注册一个总管服务
    com.freeagg.free-aggregator，由它拉起 workbuddy2api（崩溃自动重启，日志 workbuddy2api.log，
    环境变量已带代理 127.0.0.1:1082），等价命令：
-   `uv run --python 3.12 --with workbuddy2api --with "cryptography==44.0.3" python -m codebuddy_proxy`
+   `uv run --no-project --python 3.12 --with workbuddy2api==2.0.9 --with "cryptography==44.0.3" python -m codebuddy_proxy`
    默认监听 127.0.0.1:8787。关自启：.env 里 WORKBUDDY2API_AUTOSTART=0 后重跑 ./install.sh。
    没装 uv 时总管跳过拉起它（supervisor.log 有提示），装好 uv 重跑 ./install.sh 即可。
 3. 浏览器打开管理页 http://127.0.0.1:8787/admin ，按页面引导关联账号
