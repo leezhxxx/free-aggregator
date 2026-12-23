@@ -70,10 +70,11 @@ def define_children():
         log("workbuddy2api 未拉起：没找到 uv，装好 uv 后重跑 ./install.sh")
         return
     env = child_env()
-    # Intel Mac 必须钉 cryptography==44.0.3（51 无 Intel 预编译包，会现编译 Rust 失败）
+    # Intel Mac 必须钉 cryptography==44.0.3（51 无 Intel 预编译包，会现编译 Rust 失败退出码2）；
+    # workbuddy2api 同样钉版防 uv 重解析漂移（其依赖 cryptography>=41，44.0.3 满足）
     children["workbuddy2api"] = {
         "proc": None,
-        "cmd": [uv, "run", "--no-project", "--python", "3.12", "--with", "workbuddy2api",
+        "cmd": [uv, "run", "--no-project", "--python", "3.12", "--with", "workbuddy2api==2.0.9",
                 "--with", "cryptography==44.0.3", "python", "-m", "codebuddy_proxy",
                 "--desensitize"],
         "log": os.path.join(HERE, "workbuddy2api.log"), "env": env,
