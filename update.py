@@ -43,12 +43,30 @@ def get(url, key=None, tries=2):
                 if i + 1 < tries: time.sleep(3)
         if not PROXY: break
     return None
+# 魔搭模型白名单：/v1/models 列出的不等于能调用（无日期别名和新快照
+# 可能 400 has no provider，频繁调用会被判不合理使用并限制魔粒）。
+# 只用真实请求验证过的 ID，绝不按列表自动挑新模型。
+MODELSCOPE_WHITELIST = {
+    "modelscope-pro": ["deepseek-ai/DeepSeek-V4-Pro-0813"],
+    "modelscope-flash": ["deepseek-ai/DeepSeek-V4.1-Flash-1214",
+                          "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
+}
+def modelscope_restricted():
+    # proxy 熔断落盘：账号级限制未到期时跳过领取，不反复试
+    try:
+        d = json.load(open(os.path.join(HERE, ".circuit.json")))
+        return any(k.startswith("acct:") and "modelscope" in k and v > time.time()
+                   for k, v in d.items())
+    except Exception:
+        return False
 def modelscope_claim():
     # 魔搭每日魔粒：无官方签到接口，带 token 以网页登录态调 login/info 触发发放
     # （机制借鉴 MisonL/magpie-plugin-msmoli 审计结论）。模拟登录可能违反魔搭条款，
     # 有冻结/拉黑风险；.env 里 MODELSCOPE_AUTO_CLAIM=0 可关。失败不阻断更新。
     if ENV.get("MODELSCOPE_AUTO_CLAIM", "1") == "0":
         print("魔搭魔粒: 已关闭自动领取"); return
+    if modelscope_restricted():
+        print("魔搭魔粒: 账号限制熔断中，跳过领取与调用"); return
     token = ENV.get("MODELSCOPE_API_KEY")
     if not token:
         print("魔搭魔粒: 未填 MODELSCOPE_API_KEY，跳过"); return
@@ -160,6 +178,14 @@ for p in sorted(manifest["providers"], key=lambda x: x["priority"]):
             channels.append({"name": p["name"], "model": mid, "base": p["base"], "key_env": p["key_env"], "vision": "vl" in mid})
         continue
     model = p["model"]
+    if p["name"] in MODELSCOPE_WHITELIST:
+        wl = MODELSCOPE_WHITELIST[p["name"]]
+        model = model if model in wl else wl[0]
+        c = {"name": p["name"], "model": model, "base": p["base"], "key_env": p["key_env"]}
+        if p.get("vision"): c["vision"] = True
+        if p.get("extra"): c["extra"] = p["extra"]
+        channels.append(c); print(p["name"], "->", model, "(白名单)")
+        continue
     data = get(p["base"] + "/models", key)
     if data and isinstance(data.get("data"), list):
         ids = [m.get("id", "") for m in data["data"]]
