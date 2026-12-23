@@ -71,12 +71,16 @@ def define_children():
         return
     env = child_env()
     # Intel Mac 必须钉 cryptography==44.0.3（51 无 Intel 预编译包，会现编译 Rust 失败退出码2）；
-    # workbuddy2api 同样钉版防 uv 重解析漂移（其依赖 cryptography>=41，44.0.3 满足）
+    # workbuddy2api 同样钉版防 uv 重解析漂移（其依赖 cryptography>=41，44.0.3 满足）。
+    # 离线优先：uv run 默认每次去 PyPI 解析，开机时小火箭未起就 Connection refused 崩溃循环；
+    # 包下载过后都在 uv 缓存里，--offline 直接用缓存、零网络。缓存缺失（首次）离线会快速
+    # 失败，监控循环自动切在线版下载，下载完下次又走离线。
+    base = [uv, "run", "--no-project", "--python", "3.12", "--with", "workbuddy2api==2.0.9",
+            "--with", "cryptography==44.0.3", "python", "-m", "codebuddy_proxy",
+            "--desensitize"]
+    offline = base[:2] + ["--offline"] + base[2:]
     children["workbuddy2api"] = {
-        "proc": None,
-        "cmd": [uv, "run", "--no-project", "--python", "3.12", "--with", "workbuddy2api==2.0.9",
-                "--with", "cryptography==44.0.3", "python", "-m", "codebuddy_proxy",
-                "--desensitize"],
+        "proc": None, "cmd": offline, "cmd_offline": offline, "cmd_online": base,
         "log": os.path.join(HERE, "workbuddy2api.log"), "env": env,
         "next_start": 0, "backoff": 5, "port": 8787, "started_at": 0}
 
@@ -211,6 +215,15 @@ def main():
                     c["backoff"] = 5
                 log(name, "退出码", p.returncode, "存活", int(alive), "秒，", c["backoff"], "秒后重启")
                 log_child_tail(name)
+                # 离线版快速失败=缓存缺失，切在线版下载；在线版快速失败多半代理未起，
+                # 切回离线版用缓存。存活满 120 秒的正常崩溃不切换、保持离线优先。
+                if alive < 60 and c.get("cmd_online"):
+                    if c["cmd"] is c["cmd_offline"]:
+                        c["cmd"] = c["cmd_online"]; c["backoff"] = 5
+                        log(name, "离线缓存缺失，切在线版下载（仅首次需要网络）")
+                    else:
+                        c["cmd"] = c["cmd_offline"]
+                        log(name, "在线版起不来（代理未起？），切回离线缓存版")
                 c["proc"] = None
                 c["next_start"] = time.time() + c["backoff"]
                 c["backoff"] = min(c["backoff"] * 3, 300)
