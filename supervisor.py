@@ -34,6 +34,7 @@ def child_env():
     proxy = ENV.get("PROXY") or "http://127.0.0.1:1082"
     env["HTTPS_PROXY"] = env["HTTP_PROXY"] = proxy
     env["NO_PROXY"] = "127.0.0.1,localhost"
+    env.setdefault("HOME", os.path.expanduser("~"))
     return env
 children = {}   # name -> {"proc": Popen|None, "cmd": [...], "log": path, "env": dict|None,
                 #          "next_start": ts, "backoff": sec, "port": int|None}
@@ -60,7 +61,7 @@ def define_children():
     children["gateway"] = {
         "proc": None, "cmd": [PY, os.path.join(HERE, "proxy.py")],
         "log": os.path.join(HERE, "gateway.log"), "env": child_env(),
-        "next_start": 0, "backoff": 2, "port": 4000}
+        "next_start": 0, "backoff": 5, "port": 4000, "started_at": 0}
     if ENV.get("WORKBUDDY2API_AUTOSTART", "1") == "0":
         log("workbuddy2api 自启已关闭（WORKBUDDY2API_AUTOSTART=0）")
         return
@@ -72,10 +73,11 @@ def define_children():
     # Intel Mac 必须钉 cryptography==44.0.3（51 无 Intel 预编译包，会现编译 Rust 失败）
     children["workbuddy2api"] = {
         "proc": None,
-        "cmd": [uv, "run", "--python", "3.12", "--with", "workbuddy2api",
-                "--with", "cryptography==44.0.3", "python", "-m", "codebuddy_proxy"],
+        "cmd": [uv, "run", "--no-project", "--python", "3.12", "--with", "workbuddy2api",
+                "--with", "cryptography==44.0.3", "python", "-m", "codebuddy_proxy",
+                "--desensitize"],
         "log": os.path.join(HERE, "workbuddy2api.log"), "env": env,
-        "next_start": 0, "backoff": 2, "port": 8787}
+        "next_start": 0, "backoff": 5, "port": 8787, "started_at": 0}
 
 def start_child(name):
     c = children[name]
@@ -90,12 +92,22 @@ def start_child(name):
     try:
         f = open(c["log"], "a")
         c["proc"] = subprocess.Popen(c["cmd"], cwd=HERE, stdout=f, stderr=f, env=c["env"])
+        c["started_at"] = time.time()
         log(name, "已拉起 pid", c["proc"].pid)
     except Exception as e:
         log(name, "拉起失败", type(e).__name__, e)
         c["proc"] = None
         c["next_start"] = time.time() + c["backoff"]
-        c["backoff"] = min(c["backoff"] * 2, 60)
+        c["backoff"] = min(c["backoff"] * 2, 300)
+
+def log_child_tail(name, lines=10):
+    # 子进程崩了把其日志尾巴抄进 supervisor.log，一处看清报错（如 uv 退出码 2 的解析失败）
+    try:
+        tail = open(children[name]["log"], errors="replace").readlines()[-lines:]
+        for line in tail:
+            log(name, "日志|", line.rstrip()[:300])
+    except Exception:
+        pass
 
 def stop_child(name):
     c = children[name]
@@ -108,7 +120,7 @@ def stop_child(name):
             try: p.wait(timeout=5)
             except Exception: pass
     c["proc"] = None
-    c["backoff"] = 2
+    c["backoff"] = 5
     c["next_start"] = 0
 
 STATE = os.path.join(HERE, ".update-state.json")
@@ -193,14 +205,16 @@ def main():
         for name, c in children.items():
             p = c["proc"]
             if p is not None and p.poll() is not None:
-                log(name, "退出码", p.returncode, "，", c["backoff"], "秒后重启")
+                alive = time.time() - c.get("started_at", 0)
+                if alive >= 120:
+                    c["backoff"] = 5
+                log(name, "退出码", p.returncode, "存活", int(alive), "秒，", c["backoff"], "秒后重启")
+                log_child_tail(name)
                 c["proc"] = None
                 c["next_start"] = time.time() + c["backoff"]
-                c["backoff"] = min(c["backoff"] * 2, 60)
+                c["backoff"] = min(c["backoff"] * 3, 300)
             if c["proc"] is None and time.time() >= c["next_start"]:
                 start_child(name)
-                if c["proc"] is not None and c["proc"].poll() is None:
-                    c["backoff"] = 2
         time.sleep(2)
     log("总管退出，停子进程")
     for name in list(children):
