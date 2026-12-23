@@ -61,7 +61,7 @@ cat > ~/Library/LaunchAgents/com.freeagg.free-aggregator.plist <<PLIST
 </dict></plist>
 PLIST
 register_service com.freeagg.free-aggregator ~/Library/LaunchAgents/com.freeagg.free-aggregator.plist
-echo "总管自启已注册（登录项显示 free-aggregator：网关+workbuddy2api+每天07:00更新，日志 supervisor.log）"
+echo "总管自启已注册（登录项显示 free-aggregator：开机自启网关+workbuddy2api，今天没更新过开机即补跑，07:00定时保留，日志 supervisor.log）"
 if grep -q '^WORKBUDDY_AUTO_SIGNIN=1' "$DIR/.env" && [ -f "$DIR/checkin/signin.py" ]; then
   echo "WorkBuddy 签到由总管定时跑（每天 00:05 + 每 4 小时补签）"
 else
