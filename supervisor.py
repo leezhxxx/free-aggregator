@@ -2,12 +2,14 @@
 # 总管：launchd 只注册这一个服务（com.freeagg.free-aggregator，入口可执行文件
 # 名为 free-aggregator，登录项就显示这个名字，不再是 python3）。
 # 它拉起网关 proxy.py + workbuddy2api，子进程崩了自动重启（退避）；
-# 启动时先跑一次 update.py（领魔粒+更新渠道），每天 07:00 再跑一次并重启网关子进程。
+# 开机/唤醒补跑：状态文件 .update-state.json 记上次更新日期，今天没更新过
+# （且已过 07:00，或昨天整天没更新）就立即跑 update.py 补上，不依赖 07:00
+# 时刻是否开机；每天 07:00 定时保留。网关先用现有渠道起来，更新完再重启加载。
 # .env 开关：WORKBUDDY2API_AUTOSTART=0 不拉 workbuddy2api；
 # WORKBUDDY_AUTO_SIGNIN=1 且 checkin/signin.py 存在时，每天 00:05 + 每 4 小时跑签到
 # （默认关——签到由 workbuddy2api 全局自动签到负责，两边都开会重复签）。
-import os, shutil, signal, socket, subprocess, sys, time
-from datetime import datetime
+import json, os, shutil, signal, socket, subprocess, sys, time
+from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PY = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
@@ -109,10 +111,33 @@ def stop_child(name):
     c["backoff"] = 2
     c["next_start"] = 0
 
-def run_update():
-    log("跑 update.py（领魔粒+更新渠道）")
+STATE = os.path.join(HERE, ".update-state.json")
+
+def last_update_date():
     try:
-        subprocess.run([PY, os.path.join(HERE, "update.py")], cwd=HERE, timeout=900, env=child_env())
+        return datetime.strptime(json.load(open(STATE))["last_update_date"], "%Y-%m-%d").date()
+    except Exception:
+        return None
+
+def update_due(now=None):
+    # 今天没更新过且（已过 07:00 或昨天整天没更新）→ 该补跑。
+    # 凌晨开机且昨天更新过则等 07:00，拿到 Actions 当天刷新的清单。
+    now = now or datetime.now()
+    last = last_update_date()
+    if last is not None and last >= now.date():
+        return False
+    return now.hour >= 7 or last is None or last < now.date() - timedelta(days=1)
+
+def run_update(reason=""):
+    log("跑 update.py（领魔粒+更新渠道）", reason)
+    try:
+        r = subprocess.run([PY, os.path.join(HERE, "update.py")], cwd=HERE, timeout=900, env=child_env())
+        if r.returncode == 0:
+            json.dump({"last_update_date": datetime.now().strftime("%Y-%m-%d"),
+                       "last_update_at": datetime.now().isoformat(timespec="seconds")},
+                      open(STATE, "w"))
+        else:
+            log("update.py 退出码", r.returncode, "，不记更新日期，稍后重试")
     except Exception as e:
         log("update.py 失败（不影响现有渠道）", type(e).__name__, e)
 
@@ -137,24 +162,29 @@ def main():
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
     define_children()
-    # 先拉 workbuddy2api 并等它响应，update.py 探测 8787 才能把渠道进链
+    log("总管启动（开机自启），上次更新日期", last_update_date() or "无记录")
+    # 网关先用现有渠道起来（开机即能用，不等网络更新）；workbuddy2api 同时拉
     if "workbuddy2api" in children:
         start_child("workbuddy2api")
+    start_child("gateway")
+    if "workbuddy2api" in children:
         for _ in range(30):
             if port_open(8787) or stopping: break
             time.sleep(2)
         log("workbuddy2api", "已在 127.0.0.1:8787 响应" if port_open(8787)
-            else "还没起来，渠道更新先跳过它，起来后明天 07:00 或重跑 install 进链")
-    run_update()
-    start_child("gateway")
-    last_update_day = datetime.now().date()
+            else "还没起来，渠道更新先跳过它，起来后下次补跑/07:00 进链")
+    if update_due():
+        run_update("（开机补跑：今天还没更新过）")
+        stop_child("gateway"); start_child("gateway")
+    else:
+        log("今天已更新过或未到 07:00，跳过启动更新")
     last_checkin = 0
     while not stopping:
         now = datetime.now()
-        # 每天 07:00 更新（睡眠错过则醒来补跑）：更新后重启网关子进程加载新渠道
-        if now.hour >= 7 and last_update_day < now.date():
-            last_update_day = now.date()
-            run_update()
+        # 每天 07:00 更新；睡眠/关机错过则唤醒/开机后由 update_due 补跑
+        # （循环每 2 秒查一次，唤醒即触发）。更新后重启网关加载新渠道。
+        if update_due(now):
+            run_update("（07:00 定时/唤醒补跑）")
             stop_child("gateway"); start_child("gateway")
         # 签到（开关开时）：00:05 后首跑，其后每 4 小时补签
         if (now.hour, now.minute) >= (0, 5) and time.time() - last_checkin >= 4 * 3600:
