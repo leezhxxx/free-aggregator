@@ -1,139 +1,139 @@
 {
-  "version": 1,
-  "providers": [
-    {
-      "name": "modelscope-pro",
-      "base": "https://api-inference.modelscope.cn/v1",
-      "key_env": "MODELSCOPE_API_KEY",
-      "model": "deepseek-ai/DeepSeek-V4-Pro-0813",
-      "prefer": [
-        "deepseek-ai/DeepSeek-V4-Pro-0813"
-      ],
-      "priority": 0
-    },
-    {
-      "name": "modelscope-flash",
-      "base": "https://api-inference.modelscope.cn/v1",
-      "key_env": "MODELSCOPE_API_KEY",
-      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
-      "prefer": [
-        "deepseek-ai/DeepSeek-V4.1-Flash-1214",
-        "deepseek-ai/DeepSeek-V4.1-Flash-1017"
-      ],
-      "vision": true,
-      "priority": 1
-    },
-    {
-      "name": "openrouter",
-      "base": "https://openrouter.ai/api/v1",
-      "key_env": "OPENROUTER_API_KEY",
-      "dynamic": "openrouter-free",
-      "priority": 2
-    },
-    {
-      "name": "groq",
-      "base": "https://api.groq.com/openai/v1",
-      "key_env": "GROQ_API_KEY",
-      "model": "openai/gpt-oss-120b",
-      "prefer": [
-        "gpt-oss-120b"
-      ],
-      "priority": 3
-    },
-    {
-      "name": "amd",
-      "base": "https://developer.amd.com.cn/radeon/api/v1",
-      "key_env": "AMD_API_KEY",
-      "model": "DeepSeek-V4.1-Flash",
-      "prefer": [
-        "DeepSeek-V4.1-Flash"
-      ],
-      "vision": true,
-      "extra": {
-        "reasoning_effort": "high"
-      },
-      "priority": 4
-    },
-    {
-      "name": "workbuddy2api",
-      "base": "http://127.0.0.1:8787/v1",
-      "key_env": "WORKBUDDY2API_KEY",
-      "model": "",
-      "dynamic": "local-proxy",
-      "priority": 5,
-      "prefer": [
-        "deepseek-v4.1-flash",
-        "deepseek-v4.1-flash-1214",
-        "deepseek-v4.1-flash-sg"
-      ]
-    },
-    {
-      "name": "scnet",
-      "base": "https://api.scnet.cn/api/llm/v1",
-      "key_env": "SCNET_API_KEY",
-      "model": "GLM-5.3-Flash",
-      "prefer": [
-        "GLM-"
-      ],
-      "priority": 6
-    },
-    {
-      "name": "bailian",
-      "base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      "key_env": "DASHSCOPE_API_KEY",
-      "model": "deepseek-v4.1-flash-1214",
-      "prefer": [
-        "deepseek-v4.1-flash-"
-      ],
-      "priority": 7
-    },
-    {
-      "name": "tokenhub",
-      "base": "https://tokenhub.tencentmaas.com/v1",
-      "key_env": "TOKENHUB_API_KEY",
-      "model": "glm-5.1",
-      "prefer": [
-        "glm-"
-      ],
-      "priority": 8
-    },
-    {
-      "name": "zhipu",
-      "base": "https://open.bigmodel.cn/api/paas/v4",
-      "key_env": "ZHIPU_API_KEY",
-      "model": "glm-4.7-flash",
-      "prefer": [
-        "glm-4.7-flash",
-        "glm-4.5-flash"
-      ],
-      "priority": 9
-    },
-    {
-      "name": "nim",
-      "base": "https://integrate.api.nvidia.com/v1",
-      "key_env": "NVIDIA_API_KEY",
-      "dynamic": "nim-list",
-      "priority": 10
-    },
-    {
-      "name": "siliconflow",
-      "base": "https://api.siliconflow.cn/v1",
-      "key_env": "SILICONFLOW_API_KEY",
-      "model": "XingChenAGI/Xing4.0-29B",
-      "prefer": [
-        "Xing4.0"
-      ],
-      "priority": 11
-    }
-  ],
-  "openrouter_free_top": [
-    "prime-intellect/intellect-4:free",
-    "particle-ai/particle-1:free",
-    "~z-ai/glm-latest:free"
-  ],
-  "nim_available": [
-    "nvidia/nemotron-3-ultra-550b-a55b",
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
-  ],
-  "updated_at": "2026-12-22T23:22:07.964223+00:00"
+ "version": 1,
+ "providers": [
+  {
+   "name": "modelscope-pro",
+   "base": "https://api-inference.modelscope.cn/v1",
+   "key_env": "MODELSCOPE_API_KEY",
+   "model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+   "prefer": [
+    "deepseek-ai/DeepSeek-V4-Pro-0813"
+   ],
+   "priority": 0
+  },
+  {
+   "name": "modelscope-flash",
+   "base": "https://api-inference.modelscope.cn/v1",
+   "key_env": "MODELSCOPE_API_KEY",
+   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+   "prefer": [
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+   ],
+   "vision": true,
+   "priority": 1
+  },
+  {
+   "name": "openrouter",
+   "base": "https://openrouter.ai/api/v1",
+   "key_env": "OPENROUTER_API_KEY",
+   "dynamic": "openrouter-free",
+   "priority": 2
+  },
+  {
+   "name": "groq",
+   "base": "https://api.groq.com/openai/v1",
+   "key_env": "GROQ_API_KEY",
+   "model": "openai/gpt-oss-120b",
+   "prefer": [
+    "gpt-oss-120b"
+   ],
+   "priority": 3
+  },
+  {
+   "name": "amd",
+   "base": "https://developer.amd.com.cn/radeon/api/v1",
+   "key_env": "AMD_API_KEY",
+   "model": "DeepSeek-V4.1-Flash",
+   "prefer": [
+    "DeepSeek-V4.1-Flash"
+   ],
+   "vision": true,
+   "extra": {
+    "reasoning_effort": "high"
+   },
+   "priority": 4
+  },
+  {
+   "name": "workbuddy2api",
+   "base": "http://127.0.0.1:8787/v1",
+   "key_env": "WORKBUDDY2API_KEY",
+   "model": "",
+   "dynamic": "local-proxy",
+   "priority": 5,
+   "prefer": [
+    "deepseek-v4.1-flash",
+    "deepseek-v4.1-flash-1214",
+    "deepseek-v4.1-flash-sg"
+   ]
+  },
+  {
+   "name": "scnet",
+   "base": "https://api.scnet.cn/api/llm/v1",
+   "key_env": "SCNET_API_KEY",
+   "model": "GLM-5.3-Flash",
+   "prefer": [
+    "GLM-"
+   ],
+   "priority": 6
+  },
+  {
+   "name": "bailian",
+   "base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+   "key_env": "DASHSCOPE_API_KEY",
+   "model": "deepseek-v4.1-flash-1214",
+   "prefer": [
+    "deepseek-v4.1-flash-"
+   ],
+   "priority": 7
+  },
+  {
+   "name": "tokenhub",
+   "base": "https://tokenhub.tencentmaas.com/v1",
+   "key_env": "TOKENHUB_API_KEY",
+   "model": "glm-5.1",
+   "prefer": [
+    "glm-"
+   ],
+   "priority": 8
+  },
+  {
+   "name": "zhipu",
+   "base": "https://open.bigmodel.cn/api/paas/v4",
+   "key_env": "ZHIPU_API_KEY",
+   "model": "glm-4.7-flash",
+   "prefer": [
+    "glm-4.7-flash",
+    "glm-4.5-flash"
+   ],
+   "priority": 9
+  },
+  {
+   "name": "nim",
+   "base": "https://integrate.api.nvidia.com/v1",
+   "key_env": "NVIDIA_API_KEY",
+   "dynamic": "nim-list",
+   "priority": 10
+  },
+  {
+   "name": "siliconflow",
+   "base": "https://api.siliconflow.cn/v1",
+   "key_env": "SILICONFLOW_API_KEY",
+   "model": "XingChenAGI/Xing4.0-29B",
+   "prefer": [
+    "Xing4.0"
+   ],
+   "priority": 11
+  }
+ ],
+ "openrouter_free_top": [
+  "prime-intellect/intellect-4:free",
+  "particle-ai/particle-1:free",
+  "~z-ai/glm-latest:free"
+ ],
+ "nim_available": [
+  "nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b"
+ ],
+ "updated_at": "2026-12-23T23:24:53.492205+00:00"
 }
