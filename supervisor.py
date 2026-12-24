@@ -6,9 +6,10 @@
 # （且已过 07:00，或昨天整天没更新）就立即跑 update.py 补上，不依赖 07:00
 # 时刻是否开机；每天 07:00 定时保留。网关先用现有渠道起来，更新完再重启加载。
 # .env 开关：WORKBUDDY2API_AUTOSTART=0 不拉 workbuddy2api；
-# WORKBUDDY_AUTO_SIGNIN=1 且 checkin/signin.py 存在时，每天 00:05 + 每 4 小时跑签到
-# （默认关——签到由 workbuddy2api 全局自动签到负责，两边都开会重复签）。
-import json, os, shutil, signal, socket, subprocess, sys, time
+# WORKBUDDY_AUTO_SIGNIN=1 且 checkin/signin.py 存在时跑国内签到：成功/已签到
+# 当天不再跑（状态落盘 .checkin-state.json，重启不重复，连状态查询都省）；
+# 失败才约 4 小时后重试。每次调度加随机抖动，不卡整点/固定间隔。
+import json, os, random, shutil, signal, socket, subprocess, sys, time
 from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -158,18 +159,75 @@ def run_update(reason=""):
     except Exception as e:
         log("update.py 失败（不影响现有渠道）", type(e).__name__, e)
 
-def run_checkin():
-    script = os.path.join(HERE, "checkin", "signin.py")
-    if ENV.get("WORKBUDDY_AUTO_SIGNIN", "0") != "1" or not os.path.exists(script):
-        return
-    log("跑 WorkBuddy 签到 signin.py")
+CHECKIN_STATE = os.path.join(HERE, ".checkin-state.json")
+
+def checkin_state():
     try:
-        with open(os.path.join(HERE, "checkin", "signin.out.log"), "a") as f:
-            subprocess.run([PY, script, "auto"], cwd=os.path.join(HERE, "checkin"),
-                           stdout=f, stderr=f, timeout=600,
+        return json.load(open(CHECKIN_STATE))
+    except Exception:
+        return {}
+
+def save_checkin_state(st):
+    try:
+        json.dump(st, open(CHECKIN_STATE, "w"))
+    except Exception:
+        pass
+
+def checkin_enabled():
+    return (ENV.get("WORKBUDDY_AUTO_SIGNIN", "0") == "1"
+            and os.path.exists(os.path.join(HERE, "checkin", "signin.py")))
+
+def next_checkin_at(now=None):
+    """下次签到时刻（epoch）。今天已成功→明天 00:05 后随机；失败未到重试
+    时刻→按落盘时刻等（重启不提前重打）；其余→尽快（小抖动避开开机瞬间）。"""
+    now = now or datetime.now()
+    st = checkin_state()
+    if st.get("last_success_date") == now.strftime("%Y-%m-%d"):
+        tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=5, second=0)
+        return tomorrow.timestamp() + random.uniform(0, 1800)
+    nxt = st.get("next_attempt_at") or 0
+    if nxt > time.time():
+        return nxt
+    # 凌晨 00:05 前不跑（新一天签到还没开），等到 00:05 后随机时刻
+    if (now.hour, now.minute) < (0, 5):
+        return now.replace(hour=0, minute=5, second=0).timestamp() + random.uniform(0, 1800)
+    return time.time() + random.uniform(10, 120)
+
+def run_checkin():
+    """跑一次签到，返回下次调度时刻。成功/已签到记日期当天停跑；
+    失败约 4 小时后重试。判成功看输出 JSON 的 result（成长中心失败时
+    退出码非零但签到本身已成功，不能只看退出码）。"""
+    script = os.path.join(HERE, "checkin", "signin.py")
+    log("跑 WorkBuddy 签到 signin.py")
+    result = None
+    try:
+        r = subprocess.run([PY, script, "auto"], cwd=os.path.join(HERE, "checkin"),
+                           capture_output=True, text=True, timeout=600,
                            env=dict(child_env(), PYTHONIOENCODING="utf-8"))
+        out = (r.stdout or "") + (r.stderr or "")
+        with open(os.path.join(HERE, "checkin", "signin.out.log"), "a") as f:
+            f.write(out if out.endswith("\n") or not out else out + "\n")
+        for line in reversed(out.strip().splitlines()):
+            try:
+                result = json.loads(line).get("result")
+                break
+            except Exception:
+                continue
     except Exception as e:
         log("签到失败", type(e).__name__, e)
+    st = checkin_state()
+    st["last_result"] = result or "NO_OUTPUT"
+    st["last_attempt_at"] = datetime.now().isoformat(timespec="seconds")
+    if result in ("CLAIMED", "ALREADY"):
+        st["last_success_date"] = datetime.now().strftime("%Y-%m-%d")
+        st.pop("next_attempt_at", None)
+        save_checkin_state(st)
+        log("签到", result, "，今天不再跑")
+        return next_checkin_at()
+    st["next_attempt_at"] = time.time() + 4 * 3600 + random.uniform(0, 1800)
+    save_checkin_state(st)
+    log("签到未成功（", st["last_result"], "），约 4 小时后重试")
+    return st["next_attempt_at"]
 
 def shutdown(*_):
     global stopping
@@ -195,7 +253,9 @@ def main():
         stop_child("gateway"); start_child("gateway")
     else:
         log("今天已更新过或未到 07:00，跳过启动更新")
-    last_checkin = 0
+    checkin_at = next_checkin_at() if checkin_enabled() else None
+    if checkin_at:
+        log("下次签到", datetime.fromtimestamp(checkin_at).strftime("%m-%d %H:%M"))
     while not stopping:
         now = datetime.now()
         # 每天 07:00 更新；睡眠/关机错过则唤醒/开机后由 update_due 补跑
@@ -203,10 +263,9 @@ def main():
         if update_due(now):
             run_update("（07:00 定时/唤醒补跑）")
             stop_child("gateway"); start_child("gateway")
-        # 签到（开关开时）：00:05 后首跑，其后每 4 小时补签
-        if (now.hour, now.minute) >= (0, 5) and time.time() - last_checkin >= 4 * 3600:
-            last_checkin = time.time()
-            run_checkin()
+        # 签到（开关开时）：成功当天停跑，失败约 4 小时后重试，带随机抖动
+        if checkin_at and time.time() >= checkin_at:
+            checkin_at = run_checkin()
         for name, c in children.items():
             p = c["proc"]
             if p is not None and p.poll() is not None:
